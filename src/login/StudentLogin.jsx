@@ -9,37 +9,42 @@ const StudentLogin = ({ onLogin }) => {
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
     setIsLoading(true)
 
-    // Simulate API call
-    setTimeout(() => {
-      // Demo students
-      const students = [
-        { email: 'waleed@gmail.com', password: '123456', name: 'Waleed Bin Atta' },
-        { email: 'abdul@gmail.com', password: '123456', name: 'Abdul Wasay' },
-        { email: 'kamal@gmail.com', password: '123456', name: 'Muhammad Kamal' },
-        { email: 'shayan@gmail.com', password: '123456', name: 'Shayan Habib' }
-      ]
+    try {
+      const response = await fetch('http://localhost:5000/api/auth/student-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      })
 
-      const student = students.find(s => s.email === email && s.password === password)
+      const data = await response.json()
 
-      if (student) {
-        localStorage.setItem('student', JSON.stringify({ 
-          role: 'student', 
-          email,
-          name: student.name
-        }))
-
-        onLogin(student.name)
-        navigate('/student/dashboard')
-      } else {
-        setError('Invalid email or password')
+      if (!response.ok) {
+        setError(data.error || 'Invalid email or password')
         setIsLoading(false)
+        return
       }
-    }, 500)
+
+      // Store token and user data
+      localStorage.setItem('token', data.token)
+      localStorage.setItem('student', JSON.stringify({ 
+        role: 'student', 
+        email: data.user.email,
+        name: data.user.name,
+        id: data.user.id
+      }))
+
+      onLogin(data.user.name)
+      navigate('/student/dashboard')
+    } catch (err) {
+      console.error('Login error:', err)
+      setError('Connection error. Make sure the backend is running.')
+      setIsLoading(false)
+    }
   }
 
   return (
@@ -92,13 +97,15 @@ const StudentLogin = ({ onLogin }) => {
           </button>
         </form>
 
-        <div className="demo-credentials">
-          <p><strong>Demo Credentials:</strong></p>
-          <p>Email: waleed@gmail.com</p>
-          <p>Email: abdul@gmail.com</p>
-          <p>Email: kamal@gmail.com</p>
-          <p>Email: shayan@gmail.com</p>
-          <p>Password: 123456</p>
+        <div className="form-footer">
+          <p>
+            <span 
+              onClick={() => navigate('/student/forgot-password')}
+              style={{ color: '#667eea', cursor: 'pointer', fontWeight: '600' }}
+            >
+              Forgot Password?
+            </span>
+          </p>
         </div>
 
         <div className="switch-role">

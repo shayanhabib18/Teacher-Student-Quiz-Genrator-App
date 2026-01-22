@@ -3,7 +3,8 @@ import React, { useState } from 'react'
 const CreateQuiz = ({ onQuizCreated, quizzes, setQuizzes }) => {
   const [formData, setFormData] = useState({
     title: '',
-    description: '',
+    aiPrompt: '',
+    studentDescription: '',
     duration: '',
     totalQuestions: '',
     passingScore: ''
@@ -11,6 +12,7 @@ const CreateQuiz = ({ onQuizCreated, quizzes, setQuizzes }) => {
 
   const [errors, setErrors] = useState({})
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [successMessage, setSuccessMessage] = useState('')
 
   const handleChange = (e) => {
     const { name, value } = e.target
@@ -33,8 +35,11 @@ const CreateQuiz = ({ onQuizCreated, quizzes, setQuizzes }) => {
     if (!formData.title.trim()) {
       newErrors.title = 'Quiz title is required'
     }
-    if (!formData.description.trim()) {
-      newErrors.description = 'Quiz description is required'
+    if (!formData.aiPrompt.trim()) {
+      newErrors.aiPrompt = 'AI prompt is required to generate questions'
+    }
+    if (!formData.studentDescription.trim()) {
+      newErrors.studentDescription = 'Student description is required'
     }
     if (!formData.duration) {
       newErrors.duration = 'Duration is required'
@@ -43,65 +48,120 @@ const CreateQuiz = ({ onQuizCreated, quizzes, setQuizzes }) => {
     }
     if (!formData.totalQuestions) {
       newErrors.totalQuestions = 'Number of questions is required'
-    } else if (isNaN(formData.totalQuestions) || parseInt(formData.totalQuestions) <= 0) {
-      newErrors.totalQuestions = 'Must be a positive number'
+    } else if (isNaN(formData.totalQuestions) || parseInt(formData.totalQuestions) < 1 || parseInt(formData.totalQuestions) > 50) {
+      newErrors.totalQuestions = 'Questions must be between 1 and 50'
     }
     if (!formData.passingScore) {
       newErrors.passingScore = 'Passing score is required'
     } else if (isNaN(formData.passingScore) || parseInt(formData.passingScore) < 0 || parseInt(formData.passingScore) > 100) {
-      newErrors.passingScore = 'Passing score must be between 0-100'
+      newErrors.passingScore = 'Passing score must be between 0 and 100'
     }
 
-    setErrors(newErrors)
-    return Object.keys(newErrors).length === 0
+    return newErrors
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
-
-    if (!validateForm()) {
+    setSuccessMessage('')
+    
+    const newErrors = validateForm()
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors)
       return
     }
 
     setIsSubmitting(true)
 
-    // Simulate API call
-    setTimeout(() => {
-      const newQuiz = {
-        id: quizzes.length + 1,
-        title: formData.title,
-        description: formData.description,
-        duration: parseInt(formData.duration),
-        totalQuestions: parseInt(formData.totalQuestions),
-        passingScore: parseInt(formData.passingScore),
-        students: 0,
-        averageScore: 0,
-        createdDate: new Date().toLocaleDateString()
+    try {
+      const token = localStorage.getItem('token')
+      
+      const response = await fetch('http://localhost:5000/api/quizzes/generate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          title: formData.title.trim(),
+          aiPrompt: formData.aiPrompt.trim(),
+          studentDescription: formData.studentDescription.trim(),
+          duration: parseInt(formData.duration),
+          totalQuestions: parseInt(formData.totalQuestions),
+          passingScore: parseInt(formData.passingScore)
+        })
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        setErrors({ submit: data.error || 'Failed to create quiz' })
+        setIsSubmitting(false)
+        return
       }
 
-      setQuizzes([...quizzes, newQuiz])
-      setIsSubmitting(false)
+      // Success
+      setSuccessMessage(`✅ Quiz created successfully! ${data.generatedQuestions} questions generated and sent to all students.`)
       
       // Reset form
       setFormData({
         title: '',
-        description: '',
+        aiPrompt: '',
+        studentDescription: '',
         duration: '',
         totalQuestions: '',
         passingScore: ''
       })
+      setErrors({})
 
-      // Callback to parent
-      onQuizCreated(newQuiz)
-    }, 800)
+      // Call callback if provided
+      if (onQuizCreated) {
+        onQuizCreated(data.quiz)
+      }
+
+      // Clear success message after 5 seconds
+      setTimeout(() => {
+        setSuccessMessage('')
+      }, 5000)
+
+    } catch (error) {
+      setErrors({ submit: 'Connection error. Make sure the backend is running.' })
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
     <div className="create-quiz-container">
       <div className="create-quiz-header">
-        <h2>📝 Create New Quiz</h2>
-        <p>Set up a new quiz for your students</p>
+        <h2>🤖 Create AI-Generated Quiz</h2>
+        <p>Powered by Google Gemini API</p>
       </div>
+
+      {successMessage && (
+        <div style={{
+          padding: '15px',
+          marginBottom: '20px',
+          backgroundColor: '#d4edda',
+          border: '1px solid #c3e6cb',
+          borderRadius: '4px',
+          color: '#155724'
+        }}>
+          {successMessage}
+        </div>
+      )}
+
+      {errors.submit && (
+        <div style={{
+          padding: '15px',
+          marginBottom: '20px',
+          backgroundColor: '#f8d7da',
+          border: '1px solid #f5c6cb',
+          borderRadius: '4px',
+          color: '#721c24'
+        }}>
+          ⚠️ {errors.submit}
+        </div>
+      )}
 
       <form className="create-quiz-form" onSubmit={handleSubmit}>
         <div className="form-section">
@@ -111,7 +171,7 @@ const CreateQuiz = ({ onQuizCreated, quizzes, setQuizzes }) => {
               id="title"
               type="text"
               name="title"
-              placeholder="e.g., Biology Chapter 5 Final Test"
+              placeholder="e.g., Python Fundamentals"
               value={formData.title}
               onChange={handleChange}
               disabled={isSubmitting}
@@ -120,17 +180,37 @@ const CreateQuiz = ({ onQuizCreated, quizzes, setQuizzes }) => {
           </div>
 
           <div className="form-group full-width">
-            <label htmlFor="description">Description *</label>
+            <label htmlFor="aiPrompt">
+              🤖 AI Prompt (For Question Generation) *
+              <span style={{fontSize: '12px', color: '#666', fontWeight: 'normal', display: 'block', marginTop: '4px'}}>Detailed instructions for AI to generate questions - students will NOT see this</span>
+            </label>
             <textarea
-              id="description"
-              name="description"
-              placeholder="Describe the quiz content and learning objectives..."
-              value={formData.description}
+              id="aiPrompt"
+              name="aiPrompt"
+              placeholder="Example: Create multiple choice questions covering Python fundamentals including variables, data types, loops, functions, lists. Target beginner level students with practical coding scenarios."
+              value={formData.aiPrompt}
               onChange={handleChange}
               disabled={isSubmitting}
               rows="4"
             />
-            {errors.description && <span className="error-message">{errors.description}</span>}
+            {errors.aiPrompt && <span className="error-message">{errors.aiPrompt}</span>}
+          </div>
+
+          <div className="form-group full-width">
+            <label htmlFor="studentDescription">
+              📝 Student Description *
+              <span style={{fontSize: '12px', color: '#666', fontWeight: 'normal', display: 'block', marginTop: '4px'}}>Brief description students will see on the quiz card</span>
+            </label>
+            <textarea
+              id="studentDescription"
+              name="studentDescription"
+              placeholder="Example: Test your knowledge of Python basics including variables, loops, and functions."
+              value={formData.studentDescription}
+              onChange={handleChange}
+              disabled={isSubmitting}
+              rows="2"
+            />
+            {errors.studentDescription && <span className="error-message">{errors.studentDescription}</span>}
           </div>
 
           <div className="form-group">
@@ -139,7 +219,7 @@ const CreateQuiz = ({ onQuizCreated, quizzes, setQuizzes }) => {
               id="duration"
               type="number"
               name="duration"
-              placeholder="e.g., 60"
+              placeholder="e.g., 30"
               value={formData.duration}
               onChange={handleChange}
               disabled={isSubmitting}
@@ -149,16 +229,17 @@ const CreateQuiz = ({ onQuizCreated, quizzes, setQuizzes }) => {
           </div>
 
           <div className="form-group">
-            <label htmlFor="totalQuestions">Total Questions *</label>
+            <label htmlFor="totalQuestions">Total Questions (1-50) *</label>
             <input
               id="totalQuestions"
               type="number"
               name="totalQuestions"
-              placeholder="e.g., 50"
+              placeholder="e.g., 10"
               value={formData.totalQuestions}
               onChange={handleChange}
               disabled={isSubmitting}
               min="1"
+              max="50"
             />
             {errors.totalQuestions && <span className="error-message">{errors.totalQuestions}</span>}
           </div>
@@ -186,7 +267,7 @@ const CreateQuiz = ({ onQuizCreated, quizzes, setQuizzes }) => {
             className="btn-submit"
             disabled={isSubmitting}
           >
-            {isSubmitting ? 'Creating Quiz...' : 'Create Quiz'}
+            {isSubmitting ? '🔄 Generating with AI...' : '✨ Generate Quiz with AI'}
           </button>
         </div>
       </form>

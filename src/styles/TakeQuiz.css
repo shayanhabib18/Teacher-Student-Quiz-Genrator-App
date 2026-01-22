@@ -149,7 +149,8 @@
 }
 
 .btn-nav,
-.btn-submit {
+.btn-submit,
+.btn-finish {
   padding: 12px 25px;
   border: none;
   border-radius: 8px;
@@ -174,14 +175,24 @@
   cursor: not-allowed;
 }
 
-.btn-submit {
+.btn-submit,
+.btn-finish {
   background: linear-gradient(135deg, #4ecdc4 0%, #45b7b0 100%);
   color: white;
 }
 
-.btn-submit:hover {
+.btn-submit:hover,
+.btn-finish:hover {
   transform: translateY(-2px);
   box-shadow: 0 8px 20px rgba(78, 205, 196, 0.4);
+}
+
+.btn-finish {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+}
+
+.btn-finish:hover {
+  box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
 }
 
 /* Question Indicators */

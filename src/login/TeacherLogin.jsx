@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import '../styles/TeacherLogin.css'
 
+const API_URL = 'http://localhost:5000/api'
+
 const TeacherLogin = ({ onLogin }) => {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
@@ -9,34 +11,43 @@ const TeacherLogin = ({ onLogin }) => {
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
     setIsLoading(true)
 
-    // Simulate API call
-    setTimeout(() => {
-      const teacherEmail = 'teacher@gmail.com'
-      const teacherPassword = '123456'
+    try {
+      const response = await fetch(`${API_URL}/auth/teacher-login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ email, password })
+      })
 
-      if (email === teacherEmail && password === teacherPassword) {
-        // Extract teacher name from email
-        const teacherName = email.split('@')[0].toUpperCase()
-        
-        // Save login session
-        localStorage.setItem('user', JSON.stringify({ 
-          role: 'teacher', 
-          email,
-          name: teacherName
-        }))
+      const data = await response.json()
 
-        onLogin(teacherName)
-        navigate('/dashboard')
-      } else {
-        setError('Invalid email or password')
+      if (!response.ok) {
+        setError(data.error || 'Login failed')
         setIsLoading(false)
+        return
       }
-    }, 500)
+
+      // Save token and user data to localStorage
+      localStorage.setItem('token', data.token)
+      localStorage.setItem('user', JSON.stringify({ 
+        id: data.user.id,
+        role: 'teacher', 
+        email: data.user.email,
+        name: data.user.name
+      }))
+
+      onLogin(data.user.name)
+      navigate('/dashboard')
+    } catch (err) {
+      setError('Connection error. Make sure the backend is running.')
+      setIsLoading(false)
+    }
   }
 
   return (
@@ -87,12 +98,28 @@ const TeacherLogin = ({ onLogin }) => {
           >
             {isLoading ? 'Logging in...' : 'Login'}
           </button>
+
+          <div style={{textAlign: 'center', marginTop: '15px'}}>
+            <a 
+              href="#" 
+              onClick={(e) => {
+                e.preventDefault()
+                navigate('/teacher/forgot-password')
+              }}
+              style={{color: '#007bff', textDecoration: 'none', fontSize: '14px'}}
+            >
+              Forgot Password?
+            </a>
+          </div>
         </form>
 
         <div className="demo-credentials">
           <p><strong>Demo Credentials:</strong></p>
-          <p>Email: teacher@gmail.com</p>
-          <p>Password: 123456</p>
+          <p>Email: any registered teacher email</p>
+          <p>Password: your registered password</p>
+          <p style={{fontSize: '0.9em', color: '#666', marginTop: '10px'}}>
+            Don't have an account? <a href="/teacher/register" style={{color: '#007bff', textDecoration: 'none'}}>Register here</a>
+          </p>
         </div>
 
         <div className="switch-role">
