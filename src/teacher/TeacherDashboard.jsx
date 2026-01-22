@@ -1,9 +1,10 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import '../styles/TeacherDashboard.css'
 import CreateQuiz from './CreateQuiz'
 import StudentProfile from './StudentProfile'
 import ViewQuizResults from './ViewQuizResults'
+import AddStudent from './AddStudent'
 
 const TeacherDashboard = ({ teacherName, onLogout }) => {
   const navigate = useNavigate()
@@ -11,18 +12,62 @@ const TeacherDashboard = ({ teacherName, onLogout }) => {
   const [selectedStudent, setSelectedStudent] = useState(null)
   const [selectedQuiz, setSelectedQuiz] = useState(null)
   
-  const [quizzes, setQuizzes] = useState([
-    { id: 1, title: 'Biology Chapter 5', students: 28, averageScore: 78 },
-    { id: 2, title: 'Chemistry Basics', students: 25, averageScore: 82 },
-    { id: 3, title: 'Physics Problems', students: 30, averageScore: 75 }
-  ])
+  const [quizzes, setQuizzes] = useState([])
+  const [students, setStudents] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
-  const [students, setStudents] = useState([
-    { id: 1, name: 'Waleed Bin Atta', email: 'waleedatta@gmail.com', score: 85 },
-    { id: 2, name: 'Abdul Wasay', email: 'abdwasy@gmail.com', score: 92 },
-    { id: 3, name: 'Muhammad Kamal', email: 'kamal@gmail.com', score: 78 },
-    { id: 4, name: 'Shayan Habib', email: 'shayanhabib@gmail.com', score: 88 }
-  ])
+  // Fetch quizzes and students on component mount
+  useEffect(() => {
+    fetchData()
+  }, [])
+
+  const fetchData = async () => {
+    try {
+      setLoading(true)
+      const token = localStorage.getItem('token')
+
+      // Fetch quizzes
+      const quizzesResponse = await fetch('http://localhost:5000/api/quizzes', {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+
+      if (quizzesResponse.ok) {
+        const quizzesData = await quizzesResponse.json()
+        const formattedQuizzes = quizzesData.map(quiz => ({
+          id: quiz.id,
+          title: quiz.title,
+          students: quiz.students || 0,
+          averageScore: quiz.averageScore || 0,
+          createdDate: new Date(quiz.created_at).toLocaleDateString()
+        }))
+        setQuizzes(formattedQuizzes)
+      }
+
+      // Fetch students
+      const studentsResponse = await fetch('http://localhost:5000/api/students', {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+
+      if (studentsResponse.ok) {
+        const studentsData = await studentsResponse.json()
+        const formattedStudents = studentsData.map(student => ({
+          id: student.id,
+          name: student.name,
+          email: student.email,
+          score: 0
+        }))
+        setStudents(formattedStudents)
+      }
+
+      setError('')
+    } catch (err) {
+      setError('Failed to load data. Make sure backend is running.')
+      console.error('Fetch error:', err)
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const handleLogout = () => {
     onLogout()
@@ -35,6 +80,8 @@ const TeacherDashboard = ({ teacherName, onLogout }) => {
 
   const handleQuizCreated = (newQuiz) => {
     alert(`Quiz "${newQuiz.title}" created successfully! 🎉`)
+    // Refresh quizzes list
+    fetchData()
     setTimeout(() => {
       setCurrentPage('quizzes')
     }, 1000)
@@ -46,9 +93,60 @@ const TeacherDashboard = ({ teacherName, onLogout }) => {
     setCurrentPage('view-results')
   }
 
-  const handleDeleteQuiz = (quizId) => {
-    setQuizzes(quizzes.filter(q => q.id !== quizId))
-    alert('Quiz deleted successfully!')
+  const handleDeleteStudent = async (studentId, studentName) => {
+    if (!window.confirm(`Are you sure you want to delete ${studentName}? This action cannot be undone.`)) {
+      return
+    }
+
+    try {
+      const token = localStorage.getItem('token')
+      const response = await fetch(`http://localhost:5000/api/students/${studentId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      })
+
+      if (response.ok) {
+        setStudents(students.filter(s => s.id !== studentId))
+        alert(`${studentName} has been deleted successfully!`)
+      } else {
+        const data = await response.json()
+        alert(`Failed to delete student: ${data.error}`)
+      }
+    } catch (err) {
+      console.error('Delete error:', err)
+      alert('Failed to delete student')
+    }
+  }
+
+  const handleDeleteQuiz = async (quizId, quizTitle) => {
+    const confirmDelete = window.confirm(
+      `Are you sure you want to delete the quiz "${quizTitle}"? This action cannot be undone.`
+    )
+    if (!confirmDelete) return
+
+    try {
+      const token = localStorage.getItem('token')
+      const response = await fetch(
+        `http://localhost:5000/api/quizzes/${quizId}`,
+        {
+          method: 'DELETE',
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        }
+      )
+
+      if (response.ok) {
+        setQuizzes(quizzes.filter(q => q.id !== quizId))
+        alert(`"${quizTitle}" has been deleted successfully!`)
+      } else {
+        const data = await response.json()
+        alert(`Failed to delete quiz: ${data.error}`)
+      }
+    } catch (err) {
+      console.error('Delete error:', err)
+      alert('Failed to delete quiz')
+    }
   }
 
   // Render different pages based on currentPage state
@@ -101,7 +199,7 @@ const TeacherDashboard = ({ teacherName, onLogout }) => {
                     </div>
                     <div className="quiz-actions">
                       <button className="btn-view" onClick={() => handleViewQuiz(quiz.id)}>View Results</button>
-                      <button className="btn-delete" onClick={() => handleDeleteQuiz(quiz.id)}>Delete</button>
+                      <button className="btn-delete" onClick={() => handleDeleteQuiz(quiz.id, quiz.title)}>Delete</button>
                     </div>
                   </div>
                 ))}
@@ -159,7 +257,7 @@ const TeacherDashboard = ({ teacherName, onLogout }) => {
                   </div>
                   <div className="quiz-actions">
                     <button className="btn-view" onClick={() => handleViewQuiz(quiz.id)}>View Results</button>
-                    <button className="btn-delete" onClick={() => handleDeleteQuiz(quiz.id)}>Delete</button>
+                    <button className="btn-delete" onClick={() => handleDeleteQuiz(quiz.id, quiz.title)}>Delete</button>
                   </div>
                 </div>
               ))}
@@ -178,6 +276,8 @@ const TeacherDashboard = ({ teacherName, onLogout }) => {
                 <tr>
                   <th>Name</th>
                   <th>Email</th>
+                  <th>Phone</th>
+                  <th>Status</th>
                   <th>Last Score</th>
                   <th>Action</th>
                 </tr>
@@ -187,17 +287,31 @@ const TeacherDashboard = ({ teacherName, onLogout }) => {
                   <tr key={student.id}>
                     <td>{student.name}</td>
                     <td>{student.email}</td>
+                    <td>{student.phone_number || 'N/A'}</td>
+                    <td>
+                      <span className={`status-badge status-${student.status || 'active'}`}>
+                        {student.status || 'active'}
+                      </span>
+                    </td>
                     <td>{student.score}%</td>
                     <td>
-                      <button 
-                        className="btn-view-profile"
-                        onClick={() => {
-                          setSelectedStudent(student)
-                          setCurrentPage('student-profile')
-                        }}
-                      >
-                        View Profile
-                      </button>
+                      <div className="action-buttons">
+                        <button 
+                          className="btn-view-profile"
+                          onClick={() => {
+                            setSelectedStudent(student)
+                            setCurrentPage('student-profile')
+                          }}
+                        >
+                          View
+                        </button>
+                        <button 
+                          className="btn-delete-student"
+                          onClick={() => handleDeleteStudent(student.id, student.name)}
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -240,6 +354,16 @@ const TeacherDashboard = ({ teacherName, onLogout }) => {
           )
         )
 
+      case 'add-student':
+        return (
+          <AddStudent 
+            onStudentAdded={(newStudent) => {
+              setStudents([...students, newStudent])
+              setCurrentPage('students')
+            }}
+          />
+        )
+
       default:
         return null
     }
@@ -278,12 +402,30 @@ const TeacherDashboard = ({ teacherName, onLogout }) => {
             >
               👥 Students
             </button>
+            <button 
+              className={`nav-item ${currentPage === 'add-student' ? 'active' : ''}`}
+              onClick={() => setCurrentPage('add-student')}
+            >
+              ➕ Add Student
+            </button>
           </nav>
         </aside>
 
         {/* Main Content */}
         <div className="dashboard-content">
-          {renderPageContent()}
+          {loading && (
+            <div className="loading-container">
+              <p>Loading your data...</p>
+              <div className="spinner"></div>
+            </div>
+          )}
+          {error && (
+            <div className="error-message">
+              <p>⚠️ {error}</p>
+              <button onClick={fetchData}>Retry</button>
+            </div>
+          )}
+          {!loading && !error && renderPageContent()}
         </div>
       </div>
     </div>

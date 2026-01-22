@@ -1,8 +1,14 @@
 import React, { useState } from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import TeacherLogin from './login/TeacherLogin'
+import TeacherRegister from './login/TeacherRegister'
+import TeacherForgotPassword from './login/TeacherForgotPassword'
+import TeacherResetPassword from './login/TeacherResetPassword'
 import TeacherDashboard from './teacher/TeacherDashboard'
 import StudentLogin from './login/StudentLogin'
+import StudentForgotPassword from './login/StudentForgotPassword'
+import StudentResetPassword from './login/StudentResetPassword'
+import StudentSetPassword from './login/StudentSetPassword'
 import StudentDashboard from './student/StudentDashboard'
 import TakeQuiz from './student/TakeQuiz'
 import './App.css'
@@ -38,6 +44,22 @@ const App = () => {
       <Routes>
         {/* Teacher Routes */}
         <Route 
+          path="/teacher/login" 
+          element={<TeacherLogin onLogin={handleTeacherLogin} />} 
+        />
+        <Route 
+          path="/teacher/register" 
+          element={<TeacherRegister onLogin={handleTeacherLogin} />} 
+        />
+        <Route 
+          path="/teacher/forgot-password" 
+          element={<TeacherForgotPassword />} 
+        />
+        <Route 
+          path="/teacher/reset-password/:token" 
+          element={<TeacherResetPassword />} 
+        />
+        <Route 
           path="/login" 
           element={<TeacherLogin onLogin={handleTeacherLogin} />} 
         />
@@ -54,6 +76,18 @@ const App = () => {
         <Route 
           path="/student/login" 
           element={<StudentLogin onLogin={handleStudentLogin} />} 
+        />
+        <Route 
+          path="/student/forgot-password" 
+          element={<StudentForgotPassword />} 
+        />
+        <Route 
+          path="/student/reset-password/:token" 
+          element={<StudentResetPassword />} 
+        />
+        <Route 
+          path="/set-password/:token" 
+          element={<StudentSetPassword />} 
         />
         <Route 
           path="/student/dashboard" 

@@ -1,24 +1,44 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 
 const ViewQuizResults = ({ quiz, students, onBack, quizzes }) => {
   const [sortBy, setSortBy] = useState('score-desc')
+  const [quizResults, setQuizResults] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
 
-  // Generate sample quiz results data
-  const generateQuizResults = () => {
-    return students.map(student => ({
-      studentId: student.id,
-      studentName: student.name,
-      studentEmail: student.email,
-      score: Math.floor(Math.random() * 40) + 50, // Random score between 50-90
-      totalQuestions: quiz.totalQuestions || 50,
-      correctAnswers: Math.floor(Math.random() * 20) + 25,
-      timeSpent: Math.floor(Math.random() * 40) + 20, // minutes
-      date: new Date(Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000).toLocaleDateString(),
-      passed: Math.random() > 0.3 // 70% pass rate
-    }))
-  }
+  // Fetch real quiz results from API
+  useEffect(() => {
+    const fetchQuizResults = async () => {
+      try {
+        setLoading(true)
+        setError(null)
 
-  const [quizResults] = useState(generateQuizResults())
+        const token = localStorage.getItem('token')
+        const response = await fetch(`http://localhost:5000/api/quizzes/${quiz.id}/results`, {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        })
+
+        if (!response.ok) {
+          throw new Error('Failed to fetch quiz results')
+        }
+
+        const data = await response.json()
+        console.log('📊 Fetched quiz results:', data.results)
+        setQuizResults(data.results || [])
+      } catch (err) {
+        console.error('Error fetching quiz results:', err)
+        setError(err.message)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    if (quiz?.id) {
+      fetchQuizResults()
+    }
+  }, [quiz?.id])
 
   // Sort results based on selected option
   const getSortedResults = () => {
@@ -31,7 +51,7 @@ const ViewQuizResults = ({ quiz, students, onBack, quizzes }) => {
       case 'name':
         return sorted.sort((a, b) => a.studentName.localeCompare(b.studentName))
       case 'date':
-        return sorted.sort((a, b) => new Date(b.date) - new Date(a.date))
+        return sorted.sort((a, b) => new Date(b.submittedAt) - new Date(a.submittedAt))
       default:
         return sorted
     }
@@ -39,17 +59,48 @@ const ViewQuizResults = ({ quiz, students, onBack, quizzes }) => {
 
   const sortedResults = getSortedResults()
   
-  // Calculate statistics
-  const stats = {
+  // Calculate statistics from real data
+  const stats = quizResults.length > 0 ? {
     totalAttempts: quizResults.length,
     averageScore: (quizResults.reduce((sum, r) => sum + r.score, 0) / quizResults.length).toFixed(1),
     passedCount: quizResults.filter(r => r.passed).length,
     failedCount: quizResults.filter(r => !r.passed).length,
     highestScore: Math.max(...quizResults.map(r => r.score)),
     lowestScore: Math.min(...quizResults.map(r => r.score))
+  } : {
+    totalAttempts: 0,
+    averageScore: 0,
+    passedCount: 0,
+    failedCount: 0,
+    highestScore: 0,
+    lowestScore: 0
   }
 
-  const passPercentage = ((stats.passedCount / stats.totalAttempts) * 100).toFixed(1)
+  const passPercentage = stats.totalAttempts > 0 
+    ? ((stats.passedCount / stats.totalAttempts) * 100).toFixed(1)
+    : 0
+
+  if (loading) {
+    return (
+      <div className="quiz-results-container">
+        <button className="back-btn" onClick={onBack}>← Back to Quizzes</button>
+        <div className="results-card">
+          <div className="loading-message">Loading quiz results...</div>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="quiz-results-container">
+        <button className="back-btn" onClick={onBack}>← Back to Quizzes</button>
+        <div className="results-card">
+          <div className="error-message">Error: {error}</div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="quiz-results-container">
@@ -116,45 +167,49 @@ const ViewQuizResults = ({ quiz, students, onBack, quizzes }) => {
             </div>
           </div>
 
-          <div className="results-table-wrapper">
-            <table className="results-table">
-              <thead>
-                <tr>
-                  <th>Student Name</th>
-                  <th>Email</th>
-                  <th>Score</th>
-                  <th>Status</th>
-                  <th>Correct/Total</th>
-                  <th>Time Spent</th>
-                  <th>Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sortedResults.map((result, index) => (
-                  <tr key={index} className={result.passed ? 'passed' : 'failed'}>
-                    <td className="student-name">
-                      <span className="rank-badge">{index + 1}</span>
-                      {result.studentName}
-                    </td>
-                    <td className="student-email">{result.studentEmail}</td>
-                    <td className="score">
-                      <span className={`score-badge ${result.score >= quiz.passingScore ? 'pass' : 'fail'}`}>
-                        {result.score}%
-                      </span>
-                    </td>
-                    <td className="status">
-                      <span className={`status-badge ${result.passed ? 'passed' : 'failed'}`}>
-                        {result.passed ? '✅ Passed' : '❌ Failed'}
-                      </span>
-                    </td>
-                    <td className="answers">{result.correctAnswers}/{result.totalQuestions}</td>
-                    <td className="time">{result.timeSpent} min</td>
-                    <td className="date">{result.date}</td>
+          {quizResults.length === 0 ? (
+            <div className="no-results-message">
+              <p>📋 No students have attempted this quiz yet.</p>
+            </div>
+          ) : (
+            <div className="results-table-wrapper">
+              <table className="results-table">
+                <thead>
+                  <tr>
+                    <th>Student Name</th>
+                    <th>Email</th>
+                    <th>Score</th>
+                    <th>Status</th>
+                    <th>Correct/Total</th>
+                    <th>Date</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {sortedResults.map((result, index) => (
+                    <tr key={result.studentId} className={result.passed ? 'passed' : 'failed'}>
+                      <td className="student-name">
+                        <span className="rank-badge">{index + 1}</span>
+                        {result.studentName}
+                      </td>
+                      <td className="student-email">{result.studentEmail}</td>
+                      <td className="score">
+                        <span className={`score-badge ${result.passed ? 'pass' : 'fail'}`}>
+                          {result.score}%
+                        </span>
+                      </td>
+                      <td className="status">
+                        <span className={`status-badge ${result.passed ? 'passed' : 'failed'}`}>
+                          {result.passed ? '✅ Passed' : '❌ Failed'}
+                        </span>
+                      </td>
+                      <td className="answers">{result.correctAnswers}/{result.totalQuestions}</td>
+                      <td className="date">{new Date(result.submittedAt).toLocaleDateString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
         {/* Export Button */}
